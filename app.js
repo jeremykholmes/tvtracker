@@ -1944,14 +1944,36 @@ const WHO = () => {
     app_install: { title: 'Use the installed app', fromAccounts: true, one: 'device', many: 'devices', note: `Only from ${from} on. Each device counts the first time someone opens the installed app on it while signed in, so they may have installed it earlier. iPhones are counted too.` }
   };
 };
-// Everyone who has given a show stars, with how many shows. From the accounts, so it's exact and all time.
+// Everyone who has given a show or movie stars, with how many — tap a person to see each title and their stars.
+// From the accounts, so it's exact and all time. Names come from their lists; any title not on one is looked up once.
+const ratedNames = {};   // rating key -> name looked up this visit
+const ratedName = (a, key) => a.titles?.[key] || ratedNames[key] || '';
+const starText = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 function drawRaters() {
   const rows = Object.values(adminAccounts).filter(a => a.rated && a.uid !== user.uid).sort((x, y) => y.rated - x.rated || (y.lastLogin || 0) - (x.lastLogin || 0));
   const total = rows.reduce((s, a) => s + a.rated, 0);
-  document.getElementById('whoDid').innerHTML = `<h4>Rated shows <span class="sub">all time · ${rows.length} account${rows.length === 1 ? '' : 's'} · ${total.toLocaleString()} rating${total === 1 ? '' : 's'}</span></h4>
-    ${rows.map(a => `<div class="memrow"><span><b>${esc(a.name || '(no name)')}</b><br><span class="sub">${esc(a.listOf ? `Username: ${cloud.loginName(a.email)} · login for ${adminAccounts[a.listOf]?.name || 'a deleted account'}` : a.email || 'no email saved')}</span></span>
-      <span class="sub admeta"><b>${a.rated.toLocaleString()}</b> <span>title${a.rated === 1 ? '' : 's'} rated</span></span></div>`).join('') || '<p class="sub">Nobody yet.</p>'}
-    <p class="sub">Exact, from each account's star ratings, and counts ratings they still have (a rating that was cleared isn't counted). Only shows can be rated for now, not movies. Your own ratings aren't counted.</p>`;
+  const titleRow = (a, key, stars) => {
+    const movie = key[0] === 'm', id = movie ? key.slice(1) : key, name = ratedName(a, key);
+    return `<li class="ratedrow"><a href="#/${movie ? 'movie' : 'show'}/${esc(id)}" data-rkey="${esc(key)}">${name ? esc(name) : `${movie ? 'Movie' : 'Show'} #${esc(id)}`}</a>
+      <span class="ratedstars" aria-label="${stars} star${stars === 1 ? '' : 's'}">${starText(stars)}</span></li>`;
+  };
+  document.getElementById('whoDid').innerHTML = `<h4>Rated shows and movies <span class="sub">all time · ${rows.length} account${rows.length === 1 ? '' : 's'} · ${total.toLocaleString()} rating${total === 1 ? '' : 's'}</span></h4>
+    ${rows.map(a => {
+      const list = Object.entries(a.ratings || {}).sort((x, y) => y[1] - x[1] || ratedName(a, x[0]).localeCompare(ratedName(a, y[0])));
+      return `<details class="rated"><summary class="memrow"><span><b>${esc(a.name || '(no name)')}</b><br><span class="sub">${esc(a.listOf ? `Username: ${cloud.loginName(a.email)} · login for ${adminAccounts[a.listOf]?.name || 'a deleted account'}` : a.email || 'no email saved')}</span></span>
+        <span class="sub admeta"><b>${a.rated.toLocaleString()}</b> <span>title${a.rated === 1 ? '' : 's'} rated</span></span></summary>
+        <ul class="ratedlist">${list.map(([k, v]) => titleRow(a, k, v)).join('')}</ul></details>`;
+    }).join('') || '<p class="sub">Nobody yet.</p>'}
+    <p class="sub">Tap a person to see what they rated and how many stars. Exact, from each account's star ratings, and counts ratings they still have (a rating that was cleared isn't counted). Your own ratings aren't counted.</p>`;
+  // Titles rated but not on that person's list: look up their names (TVmaze for shows, TMDB for movies), then fill them in.
+  const unknown = [...new Set(rows.flatMap(a => Object.keys(a.ratings || {}).filter(k => !ratedName(a, k))))];
+  inFours(unknown, async key => {
+    const movie = key[0] === 'm', id = movie ? key.slice(1) : key;
+    const name = movie ? (await tmdb(`/movie/${id}?language=en-US`))?.title : (showInfo(id)?.name || (await api(`/shows/${id}`))?.name);
+    if (!name) return;
+    ratedNames[key] = name;
+    document.querySelectorAll(`#whoDid a[data-rkey="${key}"]`).forEach(el => { el.textContent = name; });
+  });
 }
 // Each account that did an action since the start of the counts, with how many. Used by the list and by the tiles that match it.
 function whoRows(action, rec) {

@@ -371,6 +371,9 @@ export async function allAccounts() {
       removed: !!x.listOf && !access[x.listOf]?.[d.id],   // a login whose owner took its access away (or deleted their account)
       shows: Object.values(x.shows || {}).filter(s => !s.removed).length, logins: Object.keys(x.logins || {}).length, updated: x.updated || 0, lastLogin: x.lastLogin || 0, findable: x.findable !== false,
       rated: Object.values(x.ratings || {}).filter(Boolean).length,   // how many shows and movies they've given stars
+      ratings: Object.fromEntries(Object.entries(x.ratings || {}).filter(([, v]) => v)),   // showId or m<tmdbId> -> 1-5 stars
+      titles: { ...Object.fromEntries(Object.values(x.shows || {}).map(s => [String(s.id), s.name || ''])),   // names from their lists, for the ratings above
+        ...Object.fromEntries(Object.values(x.movies || {}).map(m => ['m' + m.id, m.name || ''])) },
       showTimes: Object.values(x.shows || {}).filter(s => !s.removed).map(s => s.t || 0), movieTimes: Object.values(x.movies || {}).filter(m => !m.removed).map(m => m.t || 0) };
   });
 }
