@@ -531,6 +531,14 @@ button.tstat[aria-expanded="true"] { border-color: var(--accent); }
 .whodid h4 .sub { font-weight: 400; font-size: 12px; }
 .whodid > .sub { font-size: 12px; margin: 10px 0 0; }
 .whodid .admeta b { color: var(--text); }
+.whodid details.rated > summary { cursor: pointer; list-style: none; }
+.whodid details.rated > summary::-webkit-details-marker { display: none; }
+.whodid details.rated > summary > span:first-child b::after { content: ' ▸'; color: var(--muted); font-weight: 400; }
+.whodid details.rated[open] > summary > span:first-child b::after { content: ' ▾'; }
+.ratedlist { list-style: none; margin: 0 0 8px; padding: 0 0 0 10px; }
+.ratedrow { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 13px; }
+.ratedrow a { min-width: 0; overflow-wrap: anywhere; }
+.ratedstars { color: #f5b301; white-space: nowrap; letter-spacing: 1px; }
 .mgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 @media (max-width: 560px) { .mgrid { grid-template-columns: minmax(0, 1fr); } }
 .mstat { background: var(--panel2); border-radius: 10px; padding: 10px 12px; min-width: 0; }
