@@ -121,6 +121,23 @@ function unfollow(id) {
 function showInfo(id) { return cache[id]?.show || state.shows[id] || null; }
 
 /* ---------- TVmaze ---------- */
+// Episodes that have been released but TVmaze hasn't listed yet, keyed by TVmaze show id. Each gets a negative id
+// (-(show id × 100 + episode number)) so it can never clash with a real TVmaze episode id. Once TVmaze lists the same
+// season and episode number, its own entry is used and the one here is ignored, so an entry can be removed after that.
+const EXTRA_EPISODES = {
+  92138: [   // Instadocs (Netflix)
+    { s: 1, n: 5, name: 'Jane Doe v. Cornell', airdate: '2026-10-29',
+      summary: 'How campus police and Title IX handle student sexual assault claims, through the case of a former Cornell student who alleges she was drugged and assaulted at a fraternity house.' }
+  ]
+};
+function withExtras(showId, episodes) {
+  const real = episodes.filter(e => e.id > 0);   // drops any extras saved earlier, so they're re-checked against TVmaze
+  const extra = (EXTRA_EPISODES[showId] || []).filter(x => !real.some(e => e.s === x.s && e.n === x.n));
+  if (!extra.length) return real;
+  return [...real, ...extra.map(x => ({ id: -(showId * 100 + x.n), s: x.s, n: x.n, name: x.name, airdate: x.airdate,
+    airstamp: '', runtime: x.runtime || null, summary: x.summary || '' }))].sort((a, b) => a.s - b.s || a.n - b.n);
+}
+for (const [id, c] of Object.entries(cache)) if (c?.episodes) c.episodes = withExtras(+id, c.episodes);   // saved copies too
 async function api(path) {
   for (let i = 0; i < 5; i++) {
     const r = await fetch(API + path);
@@ -155,7 +172,7 @@ async function fetchShow(id) {
     if (cache[id]) { cache[id].t = now(); cache[id].show.score ??= null; cache[id].show.site ??= ''; save(K.cache, cache); }
     return null;
   }
-  const episodes = (j._embedded?.episodes || []).filter(e => e.number != null).map(trimEp);
+  const episodes = withExtras(id, (j._embedded?.episodes || []).filter(e => e.number != null).map(trimEp));
   cache[id] = { t: now(), show: trimShow(j), episodes };
   save(K.cache, cache);
   return cache[id];
