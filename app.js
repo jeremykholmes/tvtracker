@@ -138,6 +138,37 @@ function withExtras(showId, episodes) {
     airstamp: '', runtime: x.runtime || null, summary: x.summary || '' }))].sort((a, b) => a.s - b.s || a.n - b.n);
 }
 for (const [id, c] of Object.entries(cache)) if (c?.episodes) c.episodes = withExtras(+id, c.episodes);   // saved copies too
+// Shows whose episodes are really separate titles (Netflix lists each Instadocs installment on its own). Each episode
+// becomes its own one-episode show with id -(show id × 10000 + season × 100 + episode number); the episode keeps its own
+// id, so checkmarks carry over. A list following the original show is switched to following every installment.
+const SPLIT_SHOWS = new Set([92138]);   // Instadocs (Netflix)
+const splitParent = id => id < 0 ? Math.floor(-id / 10000) : 0;
+const splitId = (pid, e) => -(pid * 10000 + e.s * 100 + e.n);
+const splitIds = pid => (cache[pid]?.episodes || []).map(e => splitId(pid, e));
+function makeSplits(pid) {   // one cache entry per installment, built from the original show's
+  const c = cache[pid]; if (!c) return;
+  for (const e of c.episodes) {
+    const id = splitId(pid, e);
+    cache[id] = { t: c.t, episodes: [{ ...e, s: 1, n: 1 }], show: { ...c.show, id, name: `${c.show.name}: ${e.name}`,
+      premiered: e.airdate, status: 'Ended', schedule: null, summary: e.summary || c.show.summary, updated: 0, parent: pid } };
+  }
+}
+function switchToSplits(pid) {
+  const old = state.shows[pid];
+  if (!old || old.removed || isKid() || !cache[pid]) return;
+  for (const id of splitIds(pid)) {
+    if (isFollowed(id)) continue;
+    const s = cache[id].show;
+    state.shows[id] = { id, name: s.name, image: s.image || '', network: s.network || '', removed: false, later: !!old.later, t: now(),
+      ...(old.rec ? { rec: old.rec } : {}) };
+    queue('shows', id, state.shows[id]);
+  }
+  unfollow(pid);
+}
+// Search results: the original show is replaced by its installments, newest first.
+const expandSplits = list => list.flatMap(s => SPLIT_SHOWS.has(s.id) && cache[s.id]
+  ? splitIds(s.id).map(id => cache[id].show).sort((a, b) => (b.premiered || '').localeCompare(a.premiered || '')) : [s]);
+SPLIT_SHOWS.forEach(makeSplits);
 async function api(path) {
   for (let i = 0; i < 5; i++) {
     const r = await fetch(API + path);
@@ -165,7 +196,14 @@ function trimEp(e) {
 // and retry forever. Checked once more on the next visit or a manual refresh. A saved copy keeps working, with its check date moved on.
 const missing = new Set();
 const unfetched = id => !cache[id] && !missing.has(id);
+const parentFetches = new Map();   // one download of the original show for all its installments
 async function fetchShow(id) {
+  const pid = splitParent(id);
+  if (pid) {
+    if (!parentFetches.has(pid)) parentFetches.set(pid, fetchShow(pid).finally(() => parentFetches.delete(pid)));
+    await parentFetches.get(pid);
+    return cache[id] || (missing.add(id), null);
+  }
   const j = await api(`/shows/${id}?embed=episodes`);
   if (!j) {
     missing.add(id);
@@ -174,6 +212,7 @@ async function fetchShow(id) {
   }
   const episodes = withExtras(id, (j._embedded?.episodes || []).filter(e => e.number != null).map(trimEp));
   cache[id] = { t: now(), show: trimShow(j), episodes };
+  if (SPLIT_SHOWS.has(id)) { makeSplits(id); switchToSplits(id); }
   save(K.cache, cache);
   return cache[id];
 }
@@ -187,6 +226,7 @@ function refreshAll(manual, quiet) {   // quiet: no toast at the end (the openin
     let n = 0, total = 0, failed = 0;
     try {
       busy('Checking for new episodes…');
+      SPLIT_SHOWS.forEach(switchToSplits);
       const ids = followed().map(s => s.id);
       const age = now() - (meta.lastRefresh || 0);
       let todo = ids.filter(id => !cache[id] || recheck(id));
@@ -273,9 +313,14 @@ function progress(id) {
   const latest = airedEps.length ? airTime(airedEps[airedEps.length - 1]) : 0;   // when the newest episode aired
   return { total: airedEps.length, watched, unwatched: airedEps.length - watched, next, upcoming, fresh, last, latest };
 }
-function findEp(epId) {
-  for (const [sid, c] of Object.entries(cache)) { const e = c.episodes.find(x => x.id === epId); if (e) return { sid: +sid, e, c }; }
-  return null;
+function findEp(epId) {   // an installment of a split show wins over the original show it came from
+  let alt = null;
+  for (const [sid, c] of Object.entries(cache)) {
+    const e = c.episodes.find(x => x.id === epId); if (!e) continue;
+    if (!SPLIT_SHOWS.has(+sid)) return { sid: +sid, e, c };
+    alt ||= { sid: +sid, e, c };
+  }
+  return alt;
 }
 
 /* ---------- formatting ---------- */
@@ -1637,8 +1682,11 @@ async function doSearch(q) {
   try {
     const r = await api(`/search/shows?q=${encodeURIComponent(q)}`) || [];
     if (seq !== searchSeq) return;
-    lastResults = r.map(x => trimShow(x.show)); lastQuery = q;
+    lastResults = expandSplits(r.map(x => trimShow(x.show))); lastQuery = q;
     drawResults();
+    const todo = lastResults.filter(s => SPLIT_SHOWS.has(s.id)).map(s => s.id);   // installments not known yet
+    if (todo.length) Promise.all(todo.map(id => fetchShow(id).catch(() => {})))
+      .then(() => { if (seq === searchSeq) { lastResults = expandSplits(lastResults); drawResults(); } });
   } catch (e) { toast(e.message); }
 }
 function drawResults() {
