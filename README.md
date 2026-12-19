@@ -123,7 +123,7 @@ Account page → **Import from another app**. Upload an export from **Simkl** (i
 `/new` and `/new/<service>` (netflix, hulu, disney-plus, max, prime-video, apple-tv, peacock, paramount-plus), made by `seo.js` from TVmaze's schedules for this week (Monday–Sunday, New York time) and TMDB's newest movies on each service: new series, season premieres and new episodes, each linking to its show page. Cached 3 hours, listed in the sitemap, and linked from every show/movie page's footer, the home page and Discover.
 
 ## Hosting
-The site is a Cloudflare Worker named `tvtracker` that serves the repo's files as a static site, at **tvtracker.us** (and tvtracker.jeremykholmes.workers.dev). `wrangler.jsonc` sets it up; `.assetsignore` lists the repo files that aren't part of the website (workflows, email jobs, docs, `firestore.rules`) so they're never served.
+The site is a Cloudflare Worker named `tvtracker` that serves the repo's files as a static site, at **tvtracker.us** (its workers.dev address is turned off, because the Cloudflare bot rules don't apply there). `wrangler.jsonc` sets it up; `.assetsignore` lists the repo files that aren't part of the website (workflows, email jobs, docs, `firestore.rules`) so they're never served.
 
 Deploys are automatic: the Worker is connected to this repo (Cloudflare dashboard → **Workers & Pages → tvtracker → Settings → Build**), so every push to `main` runs `npx wrangler deploy` and goes live within a minute or two. Build logs are on the Worker's **Deployments** tab. To deploy by hand instead, run `npx wrangler deploy` in the repo folder.
 
