@@ -369,7 +369,7 @@ export async function allAccounts() {
     const x = d.data();
     return { uid: d.id, name: x.profile?.name || '', email: x.profile?.email || '', listOf: x.listOf || null,
       removed: !!x.listOf && !access[x.listOf]?.[d.id],   // a login whose owner took its access away (or deleted their account)
-      shows: Object.values(x.shows || {}).filter(s => !s.removed).length, logins: Object.keys(x.logins || {}).length, updated: x.updated || 0, lastLogin: x.lastLogin || 0, findable: x.findable !== false,
+      shows: Object.values(x.shows || {}).filter(s => !s.removed).length, movies: Object.values(x.movies || {}).filter(m => !m.removed).length, logins: Object.keys(x.logins || {}).length, updated: x.updated || 0, lastLogin: x.lastLogin || 0, findable: x.findable !== false,
       rated: Object.values(x.ratings || {}).filter(Boolean).length,   // how many shows and movies they've given stars
       ratings: Object.fromEntries(Object.entries(x.ratings || {}).filter(([, v]) => v)),   // showId or m<tmdbId> -> 1-5 stars
       titles: { ...Object.fromEntries(Object.values(x.shows || {}).map(s => [String(s.id), s.name || ''])),   // names from their lists, for the ratings above
